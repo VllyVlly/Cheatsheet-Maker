@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import FileUpload from './FileUpload'
 
 function SetupScreen({
   file,
   setFile,
+  apiKey,
+  setApiKey,
   settings,
   setSettings,
   classifierPrompt,
@@ -12,6 +15,8 @@ function SetupScreen({
   error,
   onSubmit,
 }) {
+  const [showApiKey, setShowApiKey] = useState(false)
+
   function updateSettings(event) {
     const { name, value } = event.target
     setSettings((current) => ({
@@ -44,6 +49,42 @@ function SetupScreen({
           <section className="card">
             <div className="card-heading">
               <span className="step-number">02</span>
+              <div>
+                <h2>Gemini API key</h2>
+                <p>Use a key from Google AI Studio for this generation.</p>
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="gemini-api-key">Your API key</label>
+              <div className="secret-input-row">
+                <input
+                  id="gemini-api-key"
+                  type={showApiKey ? 'text' : 'password'}
+                  autoComplete="off"
+                  spellCheck="false"
+                  value={apiKey}
+                  onChange={(event) => setApiKey(event.target.value)}
+                  placeholder="Paste your Gemini API key"
+                  required
+                />
+                <button
+                  type="button"
+                  className="secret-toggle"
+                  onClick={() => setShowApiKey((shown) => !shown)}
+                  aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                >
+                  {showApiKey ? 'Hide' : 'Show'}
+                </button>
+              </div>
+              <span className="field-hint">
+                <a href="https://ai.google.dev/gemini-api/docs/get-started" target="_blank" rel="noreferrer">Get a Gemini API key</a>. It stays in this page’s memory and is sent to Flask for this request.
+              </span>
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="card-heading">
+              <span className="step-number">03</span>
               <div>
                 <h2>Set the page layout</h2>
                 <p>These options are sent to the LaTeX assembler.</p>
@@ -137,8 +178,8 @@ function SetupScreen({
           )}
 
           <div className="submit-row">
-            <span>{file ? '1 PDF selected' : 'Select a PDF to get started'}</span>
-            <button className="button button-primary" type="submit" disabled={!file}>
+            <span>{file && apiKey.trim() ? 'Ready to generate' : 'Select a PDF and enter your key'}</span>
+            <button className="button button-primary" type="submit" disabled={!file || !apiKey.trim()}>
               Generate cheatsheet <span aria-hidden="true">→</span>
             </button>
           </div>
@@ -166,7 +207,7 @@ function SetupScreen({
           </ul>
           <div className="privacy-note">
             <strong>Local testing</strong>
-            <p>Your file is sent to the Flask server. Extracted content is sent to Gemini for generation.</p>
+            <p>Your key and PDF are sent to Flask. The key is used for this request and isn’t saved by the app; extracted content is sent to Gemini.</p>
           </div>
         </aside>
       </form>

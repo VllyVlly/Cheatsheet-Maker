@@ -1,5 +1,4 @@
-from backend.parsing.jsonformat import ExtractedItem, ProcessedItems
-import ollama
+from backend.parsing.jsonformat import ExtractedItem
 import json
 import google
 import time
@@ -38,23 +37,6 @@ OUTPUT FORMAT
 Now summarize the following items:
 """
 
-
-def summarizer(text, extra_prompt="") -> list[ExtractedItem]:
-    prompt = PROMPT + "\n" + extra_prompt
-    response = ollama.chat(
-        model='qwen3:4b',
-        messages=[
-            {'role': 'system', 'content': prompt},   
-            {'role': 'user',   'content': text},     
-        ],
-        format=ProcessedItems.model_json_schema(),
-        options={'temperature': 0},
-    )
-
-    raw = response.message.content
-
-    parsed = ProcessedItems.model_validate_json(raw)              
-    return parsed.items         
 
 def summarizer_gemini(client, items, model="gemini-3.6-flash", max_retries=4, extra_prompt=""):
     text = json.dumps([item.model_dump(mode="json") for item in items], ensure_ascii=False)

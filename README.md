@@ -66,7 +66,7 @@ flowchart LR
 
 - Python 3.10 or newer
 - [Tectonic](https://tectonic-typesetting.github.io) installed and on your `PATH`
-- A [Gemini API key](https://ai.google.dev/gemini-api/docs/api-key). The free tier has small daily quotas, so a full run can use up a large share of them.
+- A [Gemini API key](https://ai.google.dev/gemini-api/docs/get-started) for command-line use. The web app asks for a key in the browser when you generate.
 - Optional: LibreOffice, if you use liteparse with PPTX or DOCX files
 
 ### Install and run
@@ -92,10 +92,9 @@ The result is written to `output/cheatsheet.pdf`.
 
 ### Run the local web app
 
-Set `GEMINI_API_KEY` in the Flask server environment. In PowerShell:
+Start Flask from the repository root:
 
 ```powershell
-$env:GEMINI_API_KEY = "your-key-here"
 python -m backend.app
 ```
 
@@ -107,11 +106,17 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. The current web flow accepts one PDF up to
-25 MB, supports layout settings and optional prompts, and returns a PDF preview
-plus PDF and LaTeX downloads. Generation is synchronous; the loading screen
-shows elapsed time but does not receive live pipeline progress. Generated files
-are saved under `output/`.
+Open the local URL printed by Vite. The web flow accepts one PDF up to 25 MB,
+supports layout settings and optional prompts, and returns a PDF preview plus
+PDF and LaTeX downloads. Paste a Gemini API key into the form; the browser sends
+it to Flask in the `X-Gemini-API-Key` request header with each generation
+request. The app does not deliberately store or log the key. Flask receives and uses it
+in memory, so only enter a key into a server you trust. For a public deployment,
+use HTTPS and explain this handling to users. Gemini usage and applicable
+quotas or charges belong to the key owner.
+
+Generation is synchronous; the loading screen shows elapsed time but does not
+receive live pipeline progress. Generated files are saved under `output/`.
 
 ## Project structure
 

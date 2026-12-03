@@ -1,5 +1,4 @@
 import json
-import os
 import re
 from pathlib import Path
 from uuid import uuid4
@@ -49,9 +48,9 @@ def generate():
     if max(len(classifier_prompt), len(summarizer_prompt)) > 10000:
         return jsonify({"error": "Keep each custom prompt at or below 10,000 characters."}), 400
 
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = request.headers.get("X-Gemini-API-Key", "").strip()
     if not api_key:
-        return jsonify({"error": "Set GEMINI_API_KEY in the Flask server environment before generating."}), 503
+        return jsonify({"error": "Enter your Gemini API key before generating."}), 401
 
     output_name = uuid4().hex
     output_directory = Path(app.config["OUTPUT_DIRECTORY"])
@@ -70,8 +69,14 @@ def generate():
                 extra_summarizer=summarizer_prompt,
                 output_dir=str(output_directory),
             )
-    except Exception:
-        app.logger.exception("Cheatsheet generation failed")
+    except Exception as error:
+        safe_error = str(error).replace(api_key, "[redacted]")
+        app.logger.error("Cheatsheet generation failed: %s", safe_error)
+        provider_status = getattr(error, "status_code", None) or getattr(error, "code", None)
+        if provider_status in (401, 403):
+            return jsonify({"error": "Gemini rejected this API key. Check that it is valid and enabled for the Gemini API."}), 401
+        if provider_status == 429:
+            return jsonify({"error": "Gemini rate limit or quota reached. Check the key owner’s Gemini usage limits."}), 429
         return jsonify({"error": "Generation failed. Check the Flask logs for details."}), 500
 
     return jsonify({

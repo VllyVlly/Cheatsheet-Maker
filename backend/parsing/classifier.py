@@ -1,5 +1,4 @@
-from backend.parsing.jsonformat import ExtractedItem, ProcessedItems
-import ollama
+from backend.parsing.jsonformat import ExtractedItem
 import time
 import google
 
@@ -42,23 +41,6 @@ content="The acceleration is proportional to the net force, so $F_{net} = ma$."
 Now extract and classify the following lecture material:
 """
 
-
-def classify(text, extra_prompt="") -> list[ExtractedItem]:
-    prompt = PROMPT + "\n" + extra_prompt
-    response = ollama.chat(
-        model='qwen3:4b',
-        messages=[
-            {'role': 'system', 'content': prompt},   
-            {'role': 'user',   'content': text},     
-        ],
-        format=ProcessedItems.model_json_schema(),
-        options={'temperature': 0},
-    )
-
-    raw = response.message.content
-
-    parsed = ProcessedItems.model_validate_json(raw)              
-    return parsed.items         
 
 def classify_gemini(client, md, model="gemini-3.6-flash", max_retries=4, extra_prompt=""):
     prompt = PROMPT + extra_prompt + "\n'\n" + md

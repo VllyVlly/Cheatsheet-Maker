@@ -14,6 +14,7 @@ const initialSettings = {
 function App() {
   const [view, setView] = useState('setup')
   const [file, setFile] = useState(null)
+  const [apiKey, setApiKey] = useState('')
   const [settings, setSettings] = useState(initialSettings)
   const [classifierPrompt, setClassifierPrompt] = useState('')
   const [summarizerPrompt, setSummarizerPrompt] = useState('')
@@ -22,8 +23,10 @@ function App() {
 
   async function handleGenerate(event) {
     event.preventDefault()
-    if (!file) {
-      setError('Choose a PDF before generating your cheatsheet.')
+    if (!file || !apiKey.trim()) {
+      setError(!file
+        ? 'Choose a PDF before generating your cheatsheet.'
+        : 'Enter your Gemini API key before generating your cheatsheet.')
       return
     }
 
@@ -38,7 +41,11 @@ function App() {
     setView('loading')
 
     try {
-      const response = await fetch('/api/generate', { method: 'POST', body: form })
+      const response = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'X-Gemini-API-Key': apiKey.trim() },
+        body: form,
+      })
       const contentType = response.headers.get('content-type') || ''
       if (!contentType.includes('application/json')) {
         throw new Error('The server returned an unexpected response. Check that Flask is running.')
@@ -73,6 +80,8 @@ function App() {
           <SetupScreen
             file={file}
             setFile={setFile}
+            apiKey={apiKey}
+            setApiKey={setApiKey}
             settings={settings}
             setSettings={setSettings}
             classifierPrompt={classifierPrompt}
