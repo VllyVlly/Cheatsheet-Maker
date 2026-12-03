@@ -1,25 +1,31 @@
-const STAGES = ['Parsing your files', 'Classifying content', 'Assembling LaTeX', 'Compiling PDF']
+import { useEffect, useState } from 'react'
 
-function LoadingScreen() {
-  const currentStage = 1 // hardcoded for now; later the backend status drives this
+function formatElapsed(seconds) {
+  const minutes = Math.floor(seconds / 60)
+  const remainingSeconds = seconds % 60
+  return minutes ? `${minutes}:${String(remainingSeconds).padStart(2, '0')}` : `${remainingSeconds}s`
+}
+
+function LoadingScreen({ fileName }) {
+  const [elapsed, setElapsed] = useState(0)
+
+  useEffect(() => {
+    const startedAt = Date.now()
+    const timer = window.setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   return (
-    <main className="loading">
-      <div className="spinner" />
-      <h2>Building your cheatsheet…</h2>
-      <p className="hint">This can take a few minutes for large files.</p>
-
-      <ul className="stages">
-        {STAGES.map((name, i) => {
-          const state = i < currentStage ? 'done' : i === currentStage ? 'active' : 'pending'
-          return (
-            <li key={name} className={`stage ${state}`}>
-              <span className="dot" />
-              {name}
-            </li>
-          )
-        })}
-      </ul>
+    <main className="loading-screen" aria-live="polite" aria-busy="true">
+      <div className="loading-spinner" aria-hidden="true" />
+      <span className="eyebrow">WORKING ON YOUR CHEATSHEET</span>
+      <h1>Your notes are being processed.</h1>
+      <p className="loading-file">{fileName}</p>
+      <p className="loading-estimate">This usually takes a few minutes. Scanned or math-heavy PDFs can take longer.</p>
+      <div className="elapsed-time"><span className="status-dot" /> Elapsed time <strong>{formatElapsed(elapsed)}</strong></div>
+      <p className="loading-detail">Parsing, Gemini generation, and PDF compilation run in one request. Keep this page open.</p>
     </main>
   )
 }

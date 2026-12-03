@@ -1,5 +1,8 @@
-from pydantic import BaseModel
+import re
 from enum import Enum
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
 
 # Enums
 class Orientation(str, Enum):
@@ -8,10 +11,18 @@ class Orientation(str, Enum):
 
 # Settings 
 class FormatSettings(BaseModel):
-    font_size: str = "footnotesize"
-    columns: int = 2
+    font_size: Literal["tiny", "scriptsize", "footnotesize", "small", "normalsize"] = "footnotesize"
+    columns: int = Field(default=2, ge=1, le=4)
     orientation: Orientation = Orientation.portrait
     margin: str = "1in"
+
+    @field_validator("margin")
+    @classmethod
+    def validate_margin(cls, value):
+        match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(in|cm|mm|pt)", value)
+        if match is None or float(match.group(1)) <= 0:
+            raise ValueError("Margin must be a positive measurement such as 1in.")
+        return value
 
 # Unused rn
 class FileSettings(BaseModel):

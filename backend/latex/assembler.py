@@ -3,6 +3,7 @@ from backend.latex.settings import Orientation, FormatSettings
 
 import subprocess
 import re
+from pathlib import Path
 
 def escape_latex(text: str) -> str:
     replacements = {
@@ -30,7 +31,7 @@ def escape_latex(text: str) -> str:
 def assemble_latex(org_data, settings: FormatSettings = FormatSettings()):
     lines = [
         r"\documentclass{article}",
-        f"\\usepackage[margin={settings.margin}]{{geometry}}",
+        f"\\usepackage[margin={settings.margin},{settings.orientation.value}]{{geometry}}",
         r"\usepackage{amsmath}",
     ]
     if settings.orientation == Orientation.landscape:
@@ -72,12 +73,15 @@ def assemble_latex(org_data, settings: FormatSettings = FormatSettings()):
 
 
 def compile_latex(tex_content, output_dir="output", filename="cheatsheet"):
-    tex_path = f"{output_dir}/{filename}.tex"
-    with open(tex_path, "w") as f:
+    output_directory = Path(output_dir).expanduser().resolve()
+    output_directory.mkdir(parents=True, exist_ok=True)
+    tex_path = output_directory / f"{filename}.tex"
+    with tex_path.open("w", encoding="utf-8") as f:
         f.write(tex_content)
 
     result = subprocess.run(
-        ["tectonic", tex_path],
+        ["tectonic", tex_path.name],
+        cwd=output_directory,
         capture_output=True,
         text=True,
     )
@@ -87,4 +91,4 @@ def compile_latex(tex_content, output_dir="output", filename="cheatsheet"):
         print(result.stderr)
         return None
 
-    return f"{output_dir}/{filename}.pdf"
+    return str(output_directory / f"{filename}.pdf")

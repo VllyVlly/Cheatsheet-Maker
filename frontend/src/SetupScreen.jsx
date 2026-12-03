@@ -1,97 +1,175 @@
 import FileUpload from './FileUpload'
 
-function SetupScreen() {
-  function handleGenerateClick() {
-    // TODO: later, this should switch the view to 'loading'
-    // and send the file + settings to the backend
+function SetupScreen({
+  file,
+  setFile,
+  settings,
+  setSettings,
+  classifierPrompt,
+  setClassifierPrompt,
+  summarizerPrompt,
+  setSummarizerPrompt,
+  error,
+  onSubmit,
+}) {
+  function updateSettings(event) {
+    const { name, value } = event.target
+    setSettings((current) => ({
+      ...current,
+      [name]: name === 'columns' ? Number(value) : value,
+    }))
   }
 
   return (
-    <main className="setup">
-      <header className="header">
-        <h1>CheatSheet Maker</h1>
-      </header>
-      <p className="description">
-        Upload lecture notes or slides. The app extracts key definitions,
-        theorems, formulas and examples, shortens the wording while keeping
-        the math intact, and compiles a print-ready PDF based on your
-        format settings.
-      </p>
-
-      <section className="step-card">
-        <h2><span className="step-num">1</span> Upload your files</h2>
-        <FileUpload />
+    <main className="setup-page">
+      <section className="intro">
+        <span className="eyebrow">FROM LECTURE FILE TO STUDY SHEET</span>
+        <h1>Make your notes easier to review.</h1>
+        <p>Upload one PDF, choose a layout, and send it through the current parsing and generation pipeline.</p>
       </section>
 
-      <section className="step-card">
-        <h2>
-          <span className="step-num">2</span> Custom prompts
-          <span className="optional">optional</span>
-        </h2>
-        <div className="field">
-          <label htmlFor="classifier-prompt">Classifier prompt</label>
-          <textarea
-            id="classifier-prompt"
-            rows="3"
-            placeholder="e.g. Ignore administrative slides and focus on proofs"
-          />
+      <form className="setup-layout" onSubmit={onSubmit}>
+        <div className="form-column">
+          <section className="card">
+            <div className="card-heading">
+              <span className="step-number">01</span>
+              <div>
+                <h2>Choose a lecture PDF</h2>
+                <p>The current backend accepts one PDF at a time, up to 25 MB.</p>
+              </div>
+            </div>
+            <FileUpload file={file} setFile={setFile} />
+          </section>
+
+          <section className="card">
+            <div className="card-heading">
+              <span className="step-number">02</span>
+              <div>
+                <h2>Set the page layout</h2>
+                <p>These options are sent to the LaTeX assembler.</p>
+              </div>
+            </div>
+            <div className="settings-grid">
+              <div className="field">
+                <label htmlFor="font-size">Font size</label>
+                <select id="font-size" name="font_size" value={settings.font_size} onChange={updateSettings}>
+                  <option value="tiny">Tiny</option>
+                  <option value="scriptsize">Extra small</option>
+                  <option value="footnotesize">Small</option>
+                  <option value="small">Medium</option>
+                  <option value="normalsize">Standard</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="columns">Columns</label>
+                <select id="columns" name="columns" value={settings.columns} onChange={updateSettings}>
+                  {[1, 2, 3, 4].map((number) => (
+                    <option key={number} value={number}>{number} {number === 1 ? 'column' : 'columns'}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="margin">Page margin</label>
+                <input
+                  id="margin"
+                  name="margin"
+                  type="text"
+                  value={settings.margin}
+                  onChange={updateSettings}
+                  pattern="[0-9]+([.][0-9]+)?(in|cm|mm|pt)"
+                  title="Use a positive measurement such as 1in, 1.5cm, or 10mm"
+                  required
+                />
+                <span className="field-hint">For example: 1in, 1.5cm, or 10mm</span>
+              </div>
+              <fieldset className="field orientation-field">
+                <legend>Orientation</legend>
+                <div className="segmented-control">
+                  {['portrait', 'landscape'].map((orientation) => (
+                    <label key={orientation}>
+                      <input
+                        type="radio"
+                        name="orientation"
+                        value={orientation}
+                        checked={settings.orientation === orientation}
+                        onChange={updateSettings}
+                      />
+                      <span>{orientation === 'portrait' ? 'Portrait' : 'Landscape'}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+          </section>
+
+          <details className="card advanced-card">
+            <summary>Advanced prompts <span>Optional</span></summary>
+            <p className="advanced-copy">Add instructions for the classifier and summarizer for this run.</p>
+            <div className="field">
+              <label htmlFor="classifier-prompt">Classifier prompt</label>
+              <textarea
+                id="classifier-prompt"
+                rows="3"
+                maxLength={10000}
+                value={classifierPrompt}
+                onChange={(event) => setClassifierPrompt(event.target.value)}
+                placeholder="e.g. Focus on definitions and worked examples."
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="summarizer-prompt">Summarizer prompt</label>
+              <textarea
+                id="summarizer-prompt"
+                rows="3"
+                maxLength={10000}
+                value={summarizerPrompt}
+                onChange={(event) => setSummarizerPrompt(event.target.value)}
+                placeholder="e.g. Keep definitions concise and preserve all math."
+              />
+            </div>
+          </details>
+
+          {error && (
+            <div className="error-message" role="alert">
+              <strong>Generation didn’t complete.</strong>
+              <p>{error}</p>
+            </div>
+          )}
+
+          <div className="submit-row">
+            <span>{file ? '1 PDF selected' : 'Select a PDF to get started'}</span>
+            <button className="button button-primary" type="submit" disabled={!file}>
+              Generate cheatsheet <span aria-hidden="true">→</span>
+            </button>
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor="summarizer-prompt">Summarizer prompt</label>
-          <textarea
-            id="summarizer-prompt"
-            rows="3"
-            placeholder="e.g. Keep definitions word-for-word, shorten examples"
-          />
-        </div>
-      </section>
 
-      <section className="step-card">
-        <h2><span className="step-num">3</span> Format settings</h2>
-        <div className="settings-grid">
-          <div className="field">
-            <label htmlFor="font-size">Font size</label>
-            <select id="font-size" defaultValue="footnotesize">
-              <option value="tiny">tiny</option>
-              <option value="scriptsize">scriptsize</option>
-              <option value="footnotesize">footnotesize</option>
-              <option value="small">small</option>
-              <option value="normalsize">normalsize</option>
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="columns">Columns</label>
-            <select id="columns" defaultValue="2">
-              <option value="1">1</option>
-              <option value="2">2</option>
-              <option value="3">3</option>
-              <option value="4">4</option>
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="margin">Margin</label>
-            <input id="margin" type="text" defaultValue="1in" />
-          </div>
-
-          <div className="field">
-            <span className="label">Orientation</span>
-            <div className="segmented">
-              <input type="radio" name="orientation" id="portrait" value="portrait" defaultChecked />
-              <label htmlFor="portrait">Portrait</label>
-              <input type="radio" name="orientation" id="landscape" value="landscape" />
-              <label htmlFor="landscape">Landscape</label>
+        <aside className="info-panel">
+          <div className="preview-illustration" aria-hidden="true">
+            <div className={`paper-preview ${settings.orientation}`}>
+              <div className="paper-title-line" />
+              <div className="paper-columns" style={{ gridTemplateColumns: `repeat(${settings.columns}, 1fr)` }}>
+                {Array.from({ length: settings.columns }, (_, index) => (
+                  <div className="paper-column" key={index}>
+                    <i /><b /><b /><em>f(x) = y</em><b /><b />
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="generate-section">
-        <button type="button" className="generate-btn" onClick={handleGenerateClick}>
-          Generate cheatsheet
-        </button>
-      </section>
+          <h2>Keep the essentials close.</h2>
+          <p>Test how parsing, Gemini prompts, and layout settings shape the final PDF.</p>
+          <ul className="feature-list">
+            <li>Definitions and theorems</li>
+            <li>Formulas and explanations</li>
+            <li>Editable LaTeX source</li>
+          </ul>
+          <div className="privacy-note">
+            <strong>Local testing</strong>
+            <p>Your file is sent to the Flask server. Extracted content is sent to Gemini for generation.</p>
+          </div>
+        </aside>
+      </form>
     </main>
   )
 }

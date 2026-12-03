@@ -4,7 +4,7 @@ Turn lecture materials into a condensed, one-page LaTeX cheatsheet for exams.
 
 Upload lecture notes or slides, and the app extracts the key definitions, theorems, formulas and examples, shortens the wording while keeping the math intact, and compiles a print-ready PDF based on your format settings.
 
-> **Status: work in progress.** The backend pipeline works end to end. The API layer and the frontend are not built yet. See [Status](#status).
+> **Status: work in progress.** A local Flask and React flow is available for testing one PDF at a time. See [Run the local web app](#run-the-local-web-app).
 
 ## How it works
 
@@ -44,8 +44,9 @@ flowchart LR
 | Format settings (font size, columns, orientation, margin) | Working |
 | Retry handling, quota handling and caching for LLM calls | Planned |
 | Content settings (choose which sections and items to include) | Planned |
-| FastAPI backend (async job: submit, then poll status) | Planned |
-| React frontend | Planned |
+| Flask API for a single PDF | Local testing |
+| React upload, settings, and result screens | Local testing |
+| Async jobs and live stage progress | Planned |
 
 ## Tech stack
 
@@ -57,7 +58,7 @@ flowchart LR
 | [Gemini API](https://ai.google.dev/gemini-api/docs) | Classification and summarization, with structured JSON output |
 | Pydantic | Schemas for LLM output and format settings |
 | [Tectonic](https://tectonic-typesetting.github.io) | Self-contained LaTeX engine, easy to call from code |
-| FastAPI and React (planned) | Async job API and web frontend |
+| Flask and React | Local API and web interface for testing the pipeline |
 
 ## Getting started
 
@@ -89,18 +90,41 @@ python main.py
 
 The result is written to `output/cheatsheet.pdf`.
 
+### Run the local web app
+
+Set `GEMINI_API_KEY` in the Flask server environment. In PowerShell:
+
+```powershell
+$env:GEMINI_API_KEY = "your-key-here"
+python -m backend.app
+```
+
+In a second terminal, start the Vite frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite. The current web flow accepts one PDF up to
+25 MB, supports layout settings and optional prompts, and returns a PDF preview
+plus PDF and LaTeX downloads. Generation is synchronous; the loading screen
+shows elapsed time but does not receive live pipeline progress. Generated files
+are saved under `output/`.
+
 ## Project structure
 
 ```
 .
-├── main.py                 # runs the pipeline end to end
-├── settings.py             # format settings (font size, columns, orientation, margin)
-├── parsing/
-│   ├── parser.py           # file -> Markdown
-│   ├── classifier.py       # Markdown -> typed items (Gemini)
-│   └── jsonformat.py       # ExtractedItem and ItemType schemas
-├── latex/
-│   └── assembler.py        # items -> .tex, escaping, Tectonic compile
+├── main.py                 # command-line pipeline entry point
+├── backend/
+│   ├── app.py              # Flask upload and download routes
+│   ├── pipeline.py         # parsing, Gemini, LaTeX generation
+│   ├── parsing/            # PDF extraction and Gemini prompts
+│   └── latex/              # format settings, assembly, Tectonic compile
+├── frontend/               # React/Vite local web interface
+├── requirements.txt        # Python dependencies
 └── output/                 # generated .tex and .pdf files
 ```
 
@@ -117,7 +141,7 @@ The result is written to `output/cheatsheet.pdf`.
 2. Parser modes: a fast default and a high-quality option for difficult files.
 3. Content settings for choosing which sections and item types go on the sheet.
 4. FastAPI backend with an async job pattern and progress status.
-5. React frontend, hosted separately from the backend.
+5. Async job progress and deployment hardening for the web app.
 
 ## License
 
