@@ -1,5 +1,5 @@
-from parsing.jsonformat import ItemType
-from latex.settings import Orientation, FormatSettings
+from backend.parsing.jsonformat import ItemType
+from backend.latex.settings import Orientation, FormatSettings
 
 import subprocess
 import re

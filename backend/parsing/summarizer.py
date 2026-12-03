@@ -1,4 +1,4 @@
-from parsing.jsonformat import ExtractedItem, ProcessedItems
+from backend.parsing.jsonformat import ExtractedItem, ProcessedItems
 import ollama
 import json
 import google

@@ -1,8 +1,8 @@
-from latex.assembler import assemble_latex, compile_latex
-from latex.settings import FormatSettings
-from parsing.classifier import classify_gemini
-from parsing.parser import organize_parsed, parse_pdf
-from parsing.summarizer import summarizer_gemini
+from backend.latex.assembler import assemble_latex, compile_latex
+from backend.latex.settings import FormatSettings
+from backend.parsing.classifier import classify_gemini
+from backend.parsing.parser import organize_parsed, parse_pdf
+from backend.parsing.summarizer import summarizer_gemini
 
 
 def generate_cheatsheet(client, file_bytes,

@@ -2,9 +2,9 @@ from flask import Flask, request
 from flask_cors import CORS
 from backend.pipeline import generate_cheatsheet
 
-from parsing.parser import organize_parsed, parse_docling, build_converter
-import parsing.classifier as classifier
-import parsing.summarizer as summarizer
+from backend.parsing.parser import organize_parsed, parse_docling, build_converter
+import backend.parsing.classifier as classifier
+import backend.parsing.summarizer as summarizer
 
 import os
 from google import genai
