@@ -9,54 +9,108 @@ const initialSettings = {
   columns: 2,
   margin: '1in',
   orientation: 'portrait',
+  paper_size: 'a4',
+  detail_level: 'balanced',
+  included_content: ['definition', 'theorem', 'example', 'formula', 'explanation'],
+}
+
+const wait = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds))
+
+async function readJson(response) {
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.includes('application/json')) {
+    throw new Error('The server returned an unexpected response. Check that Flask is running.')
+  }
+  return response.json()
 }
 
 function App() {
   const [view, setView] = useState('setup')
-  const [file, setFile] = useState(null)
+  const [files, setFiles] = useState([])
   const [apiKey, setApiKey] = useState('')
   const [settings, setSettings] = useState(initialSettings)
+  const [useOcr, setUseOcr] = useState(true)
   const [classifierPrompt, setClassifierPrompt] = useState('')
   const [summarizerPrompt, setSummarizerPrompt] = useState('')
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
+  const [progress, setProgress] = useState(null)
+  const [startedAt, setStartedAt] = useState(null)
 
   async function handleGenerate(event) {
     event.preventDefault()
-    if (!file || !apiKey.trim()) {
-      setError(!file
-        ? 'Choose a PDF before generating your cheatsheet.'
+    if (!files.length || !apiKey.trim()) {
+      setError(!files.length
+        ? 'Choose at least one document before generating your cheatsheet.'
         : 'Enter your Gemini API key before generating your cheatsheet.')
       return
     }
 
     const form = new FormData()
-    form.append('file', file)
+    files.forEach((file) => form.append('files', file))
     form.append('settings', JSON.stringify(settings))
+    form.append('use_ocr', String(useOcr))
     form.append('classifier_prompt', classifierPrompt)
     form.append('summarizer_prompt', summarizerPrompt)
 
     setError('')
     setResult(null)
+    setStartedAt(Date.now())
+    setProgress({ status: 'queued', stage: 'queued', detail: 'Submitting your documents' })
     setView('loading')
 
     try {
-      const response = await fetch('/api/generate', {
+      const submitResponse = await fetch('/api/generate', {
         method: 'POST',
         headers: { 'X-Gemini-API-Key': apiKey.trim() },
         body: form,
       })
-      const contentType = response.headers.get('content-type') || ''
-      if (!contentType.includes('application/json')) {
-        throw new Error('The server returned an unexpected response. Check that Flask is running.')
+      const submitData = await readJson(submitResponse)
+      if (!submitResponse.ok) {
+        throw new Error(submitData.error || 'Could not start generation.')
       }
+      if (!submitData.job_id) throw new Error('The server did not return a generation job ID.')
 
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Generation failed. Check the Flask logs and try again.')
-      if (!data.pdf_url) throw new Error('The server did not return a PDF link.')
+      let pollFailures = 0
+      while (true) {
+        await wait(1000)
 
-      setResult({ pdfUrl: data.pdf_url, texUrl: data.tex_url, fileName: file.name })
-      setView('result')
+        let statusResponse
+        try {
+          statusResponse = await fetch(`/api/jobs/${submitData.job_id}`)
+        } catch {
+          pollFailures += 1
+          setProgress((current) => ({
+            ...current,
+            detail: `Connection interrupted. Reconnecting (${pollFailures}/5)…`,
+          }))
+          if (pollFailures >= 5) {
+            throw new Error('Lost the connection while checking progress. The server job may still be running; retry after checking Flask.')
+          }
+          continue
+        }
+
+        const statusData = await readJson(statusResponse)
+        if (!statusResponse.ok) {
+          throw new Error(statusData.error || 'Could not read generation status.')
+        }
+        pollFailures = 0
+        setProgress(statusData)
+
+        if (statusData.status === 'failed') {
+          throw new Error(statusData.error || 'Generation failed.')
+        }
+        if (statusData.status === 'succeeded') {
+          if (!statusData.pdf_url) throw new Error('The server did not return a PDF link.')
+          setResult({
+            pdfUrl: statusData.pdf_url,
+            texUrl: statusData.tex_url,
+            fileNames: files.map((file) => file.name),
+          })
+          setView('result')
+          return
+        }
+      }
     } catch (requestError) {
       setError(requestError.message === 'Failed to fetch'
         ? 'Could not reach Flask. Start the backend, then try again.'
@@ -65,10 +119,17 @@ function App() {
     }
   }
 
+  function returnToSetup() {
+    setResult(null)
+    setProgress(null)
+    setError('')
+    setView('setup')
+  }
+
   return (
     <div className="app-shell">
       <header className="site-header">
-        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); setView('setup') }}>
+        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); returnToSetup() }}>
           <span className="brand-mark" aria-hidden="true">C</span>
           <span>Cheatsheet<span className="brand-light"> Maker</span></span>
         </a>
@@ -78,12 +139,14 @@ function App() {
       <div className="app-content">
         {view === 'setup' && (
           <SetupScreen
-            file={file}
-            setFile={setFile}
+            files={files}
+            setFiles={setFiles}
             apiKey={apiKey}
             setApiKey={setApiKey}
             settings={settings}
             setSettings={setSettings}
+            useOcr={useOcr}
+            setUseOcr={setUseOcr}
             classifierPrompt={classifierPrompt}
             setClassifierPrompt={setClassifierPrompt}
             summarizerPrompt={summarizerPrompt}
@@ -92,9 +155,11 @@ function App() {
             onSubmit={handleGenerate}
           />
         )}
-        {view === 'loading' && <LoadingScreen fileName={file?.name} />}
+        {view === 'loading' && (
+          <LoadingScreen files={files} progress={progress} startedAt={startedAt} />
+        )}
         {view === 'result' && result && (
-          <ResultScreen result={result} onBack={() => setView('setup')} />
+          <ResultScreen result={result} onBack={returnToSetup} />
         )}
       </div>
 

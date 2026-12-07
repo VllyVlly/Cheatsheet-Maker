@@ -1,13 +1,23 @@
 import { useState } from 'react'
 import FileUpload from './FileUpload'
 
+const contentTypes = [
+  ['definition', 'Definitions'],
+  ['theorem', 'Theorems'],
+  ['example', 'Examples'],
+  ['formula', 'Formulas'],
+  ['explanation', 'Explanations'],
+]
+
 function SetupScreen({
-  file,
-  setFile,
+  files,
+  setFiles,
   apiKey,
   setApiKey,
   settings,
   setSettings,
+  useOcr,
+  setUseOcr,
   classifierPrompt,
   setClassifierPrompt,
   summarizerPrompt,
@@ -25,12 +35,21 @@ function SetupScreen({
     }))
   }
 
+  function toggleContentType(type) {
+    setSettings((current) => {
+      const included = new Set(current.included_content)
+      if (included.has(type)) included.delete(type)
+      else included.add(type)
+      return { ...current, included_content: contentTypes.map(([key]) => key).filter((key) => included.has(key)) }
+    })
+  }
+
   return (
     <main className="setup-page">
       <section className="intro">
         <span className="eyebrow">FROM LECTURE FILE TO STUDY SHEET</span>
         <h1>Make your notes easier to review.</h1>
-        <p>Upload one PDF, choose a layout, and send it through the current parsing and generation pipeline.</p>
+        <p>Combine lecture documents, tune the content and layout, then preview your generated PDF.</p>
       </section>
 
       <form className="setup-layout" onSubmit={onSubmit}>
@@ -39,11 +58,18 @@ function SetupScreen({
             <div className="card-heading">
               <span className="step-number">01</span>
               <div>
-                <h2>Choose a lecture PDF</h2>
-                <p>The current backend accepts one PDF at a time, up to 25 MB.</p>
+                <h2>Choose lecture documents</h2>
+                <p>Upload PDFs, Word documents, or PowerPoint files. Up to 25 MB per file.</p>
               </div>
             </div>
-            <FileUpload file={file} setFile={setFile} />
+            <FileUpload files={files} setFiles={setFiles} />
+            <label className="checkbox-option ocr-option">
+              <input type="checkbox" checked={useOcr} onChange={(event) => setUseOcr(event.target.checked)} />
+              <span>
+                <strong>Use OCR for scanned PDF pages</strong>
+                <small>Slower, but can extract text from pages that have no selectable text.</small>
+              </span>
+            </label>
           </section>
 
           <section className="card">
@@ -86,8 +112,33 @@ function SetupScreen({
             <div className="card-heading">
               <span className="step-number">03</span>
               <div>
+                <h2>Choose the content</h2>
+                <p>Select the item types to keep in the final cheatsheet.</p>
+              </div>
+            </div>
+            <div className="choice-grid">
+              {contentTypes.map(([type, label]) => (
+                <label className="checkbox-option" key={type}>
+                  <input
+                    type="checkbox"
+                    checked={settings.included_content.includes(type)}
+                    onChange={() => toggleContentType(type)}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            {!settings.included_content.length && (
+              <p className="field-error">Choose at least one content type.</p>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-heading">
+              <span className="step-number">04</span>
+              <div>
                 <h2>Set the page layout</h2>
-                <p>These options are sent to the LaTeX assembler.</p>
+                <p>These settings control the generated LaTeX document.</p>
               </div>
             </div>
             <div className="settings-grid">
@@ -110,6 +161,13 @@ function SetupScreen({
                 </select>
               </div>
               <div className="field">
+                <label htmlFor="paper-size">Paper size</label>
+                <select id="paper-size" name="paper_size" value={settings.paper_size} onChange={updateSettings}>
+                  <option value="a4">A4</option>
+                  <option value="letter">US Letter</option>
+                </select>
+              </div>
+              <div className="field">
                 <label htmlFor="margin">Page margin</label>
                 <input
                   id="margin"
@@ -122,6 +180,14 @@ function SetupScreen({
                   required
                 />
                 <span className="field-hint">For example: 1in, 1.5cm, or 10mm</span>
+              </div>
+              <div className="field">
+                <label htmlFor="detail-level">Level of detail</label>
+                <select id="detail-level" name="detail_level" value={settings.detail_level} onChange={updateSettings}>
+                  <option value="compact">Compact</option>
+                  <option value="balanced">Balanced</option>
+                  <option value="detailed">Detailed</option>
+                </select>
               </div>
               <fieldset className="field orientation-field">
                 <legend>Orientation</legend>
@@ -178,8 +244,8 @@ function SetupScreen({
           )}
 
           <div className="submit-row">
-            <span>{file && apiKey.trim() ? 'Ready to generate' : 'Select a PDF and enter your key'}</span>
-            <button className="button button-primary" type="submit" disabled={!file || !apiKey.trim()}>
+            <span>{files.length && apiKey.trim() ? `${files.length} document${files.length === 1 ? '' : 's'} ready` : 'Select documents and enter your key'}</span>
+            <button className="button button-primary" type="submit" disabled={!files.length || !apiKey.trim() || !settings.included_content.length}>
               Generate cheatsheet <span aria-hidden="true">→</span>
             </button>
           </div>
@@ -199,15 +265,15 @@ function SetupScreen({
             </div>
           </div>
           <h2>Keep the essentials close.</h2>
-          <p>Test how parsing, Gemini prompts, and layout settings shape the final PDF.</p>
+          <p>Choose what to include, adjust the page, and inspect the PDF before downloading.</p>
           <ul className="feature-list">
-            <li>Definitions and theorems</li>
-            <li>Formulas and explanations</li>
-            <li>Editable LaTeX source</li>
+            <li>PDF, DOCX, and PPTX inputs</li>
+            <li>Content and detail controls</li>
+            <li>PDF preview and editable LaTeX</li>
           </ul>
           <div className="privacy-note">
             <strong>Local testing</strong>
-            <p>Your key and PDF are sent to Flask. The key is used for this request and isn’t saved by the app; extracted content is sent to Gemini.</p>
+            <p>Your key and documents are sent to Flask. The key is used for this generation and isn’t saved by the app; extracted content is sent to Gemini.</p>
           </div>
         </aside>
       </form>
