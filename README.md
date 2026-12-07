@@ -140,6 +140,34 @@ receive live pipeline progress. Generated files are saved under `output/`.
 - Free-tier Gemini quotas are easy to exhaust while testing, and there is no caching yet.
 - DOCX and PPTX inputs are not fully tested.
 
+## PDF parsing profile
+
+Profiled on 2026-12-07 in the project's WSL environment (Python 3.12.3,
+Docling 2.127.0, PyMuPDF 1.28.2). Each PDF was passed to `parse_pdf(...,
+use_ocr=True)`. Timings cover parsing only; Gemini and LaTeX compilation are not
+included. The first PDF run populated the local Docling model cache, and its
+repeat run used that cache in the same process. The other PDFs were attempted
+after the model files had been cached. Python startup is excluded.
+
+| PDF | Pages | Pages routed to Docling by the math heuristic | First parse attempt | Repeat parse in same process |
+| --- | ---: | ---: | --- | --- |
+| `21 - Cost of Capital.pdf` | 33 | 1 | Completed in 725.222 s: PyMuPDF text extraction 0.425 s; Docling 724.594 s; other parser overhead 0.203 s. Output: 15,133 characters. This includes the initial model download and initialization. | Completed in 1.776 s: PyMuPDF 0.069 s; Docling 1.589 s; other overhead 0.119 s. Output: 15,133 characters. |
+| `ECO3121_2026_Lecture18_HuaipingYuan.pdf` | 35 | 21 | Failed with CUDA out of memory on the fifth page routed to Docling. | Not run; the first attempt failed. |
+| `Lecture17.pdf` | 42 | 33 | Failed with CUDA out of memory on the twelfth page routed to Docling. | Not run; the first attempt failed. |
+
+All three PDFs contained selectable text on every page, so the OCR branch was
+not exercised. Math-flagged pages are sent to the no-OCR Docling converter;
+other text pages are extracted directly with PyMuPDF.
+
+The successful sample shows that ordinary PyMuPDF text extraction is quick and
+that a warm Docling conversion of one math-heavy page took about 1.6 seconds.
+However, parsing is currently done as a separate Docling conversion for each
+math-flagged page. The two longer samples ran out of CUDA memory partway
+through, so this profile does not establish a successful full-document time
+for them. It does show that the current page-by-page Docling approach can fail
+on larger math-heavy PDFs in this environment. These are local measurements,
+not general performance guarantees.
+
 ## Roadmap
 
 1. Retry logic for temporary Gemini errors, a clear failure for exhausted daily quotas, and caching of parsed and LLM results.

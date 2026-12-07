@@ -15,8 +15,7 @@ produced by a classifier. Each item has:
 
 TASK
 For items of type definition, example, and explanation:
-- Rewrite `content` as a shorter version that keeps the key idea.
-- Each sentence must be at most 20 words.
+- Rewrite content using the selected detail instructions.
 - Remove filler and repetition. Do not add information that is not in the original.
 
 For items of type formula and theorem:
@@ -37,10 +36,43 @@ OUTPUT FORMAT
 Now summarize the following items:
 """
 
+DETAIL_PROMPTS = {
+    "compact": """
+    COMPACT DETAIL:
+    For definition, example, and explanation items, summarize aggressively.
+    Keep only the central idea and any condition needed to avoid changing its meaning.
+    Prefer one sentence of at most 12 words.
+    """,
+    "balanced": """
+    BALANCED DETAIL:
+    For definition, example, and explanation items, preserve the key idea and
+    essential context. Prefer one or two concise sentences, with at most 20 words
+    per sentence.
+    """,
+    "detailed": """
+    DETAILED DETAIL:
+    For definition, example, and explanation items, preserve relevant nuance,
+    assumptions, conditions, and reasoning steps from the input. Use up to three
+    concise sentences, with at most 30 words per sentence. Do not add information.
+    """,
+}
 
-def summarizer_gemini(client, items, model="gemini-3.6-flash", max_retries=4, extra_prompt=""):
+
+def summarizer_gemini(client, items, model="gemini-3.6-flash", max_retries=4, extra_prompt="", detail_level="balanced"):
     text = json.dumps([item.model_dump(mode="json") for item in items], ensure_ascii=False)
-    prompt = PROMPT + extra_prompt + "\n'\n" + text 
+    detail_prompt = DETAIL_PROMPTS.get(detail_level)
+    if detail_prompt is None:
+        raise ValueError(f"Unsupported detail level: {detail_level}")
+
+    prompt = (
+        PROMPT
+        + "\n\n"
+        + detail_prompt
+        + "\n\n"
+        + extra_prompt
+        + "\n\nItems to summarize:\n"
+        + text
+    )
     for attempt in range(max_retries):
         try:
             response = client.models.generate_content(

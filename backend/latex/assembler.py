@@ -31,9 +31,23 @@ def escape_latex(text: str) -> str:
 def assemble_latex(org_data, settings: FormatSettings = FormatSettings()):
     lines = [
         r"\documentclass{article}",
-        f"\\usepackage[margin={settings.margin},{settings.orientation.value}]{{geometry}}",
         r"\usepackage{amsmath}",
     ]
+
+    paper_option = {
+        "a4": "a4paper",
+        "letter": "letterpaper",
+    }[settings.paper_size]
+
+    geometry_options = [paper_option, f"margin={settings.margin}"]
+
+    if settings.orientation == "landscape":
+        geometry_options.append("landscape")
+
+    lines.append(
+        f"\\usepackage[{', '.join(geometry_options)}]{{geometry}}"
+    )
+
     if settings.orientation == Orientation.landscape:
         lines.append(r"\usepackage{pdflscape}")
     if settings.columns > 1:

@@ -11,10 +11,29 @@ class Orientation(str, Enum):
 
 # Settings 
 class FormatSettings(BaseModel):
+    ContentType = Literal[
+        "definition",
+        "theorem",
+        "example",
+        "formula",
+        "explanation",
+    ]
     font_size: Literal["tiny", "scriptsize", "footnotesize", "small", "normalsize"] = "footnotesize"
     columns: int = Field(default=2, ge=1, le=4)
     orientation: Orientation = Orientation.portrait
     margin: str = "1in"
+    detail_level: Literal["compact", "balanced", "detailed"] = "balanced"
+    paper_size: Literal["a4", "letter"] = "a4"
+    included_content: list[ContentType] = Field(
+        default_factory=lambda: [
+            "definition",
+            "theorem",
+            "example",
+            "formula",
+            "explanation",
+        ]
+    )
+
 
     @field_validator("margin")
     @classmethod
