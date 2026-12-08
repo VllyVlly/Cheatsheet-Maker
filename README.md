@@ -1,180 +1,189 @@
 # Cheatsheet Maker
 
-Turn lecture materials into a condensed, one-page LaTeX cheatsheet for exams.
+Cheatsheet Maker turns lecture PDFs, Word documents, and PowerPoint files into a compact LaTeX-generated study sheet. It uses Docling and PyMuPDF to extract text, Gemini to classify and summarize it, and Tectonic to compile the final PDF.
 
-Upload lecture notes or slides, and the app extracts the key definitions, theorems, formulas and examples, shortens the wording while keeping the math intact, and compiles a print-ready PDF based on your format settings.
+> **Status: portfolio MVP in progress.** The local Flask and React app supports multiple documents, generation progress, format and content settings, section reordering, a PDF preview, and PDF/LaTeX downloads. Parsing speed and reliability remain active limitations.
 
-> **Status: work in progress.** A local Flask and React flow is available for testing one PDF at a time. See [Run the local web app](#run-the-local-web-app).
+## Features
 
-## How it works
+- Upload one or more PDF, DOCX, or PPTX files.
+- Choose whether OCR is used for image-only PDF pages.
+- Select content types: definitions, theorems, examples, formulas, and explanations.
+- Set detail level, paper size, font size, columns, orientation, and margins.
+- Add optional instructions for Gemini classification and summarization.
+- View generation stages and parsing page/document counts while a job runs.
+- Reorder generated sections, then rebuild the PDF and `.tex` without rerunning parsing or Gemini.
+- Preview and download the PDF; download the editable LaTeX source.
+- Supply a Gemini API key for each generation through the browser (BYOK).
+
+## How generation works
 
 ```mermaid
 flowchart LR
-    A[Lecture file<br/>PDF / DOCX / PPTX] --> B[Parse<br/>Docling or liteparse]
-    B --> C[Classify<br/>Gemini]
-    C --> D[Summarize<br/>Gemini]
-    D --> E[Organize<br/>by section]
-    E --> F[Assemble LaTeX<br/>code templates]
-    F --> G[Compile<br/>Tectonic]
-    G --> H[One-page PDF]
+    A[PDF / DOCX / PPTX files] --> B[Extract text]
+    B --> C[Classify with Gemini]
+    C --> D[Filter and summarize]
+    D --> E[Group by section]
+    E --> F[Assemble LaTeX]
+    F --> G[Compile with Tectonic]
+    G --> H[PDF and LaTeX downloads]
 ```
 
-1. **Parse.** The lecture file is converted to Markdown, with OCR for scanned pages.
-2. **Classify.** Gemini splits the text into typed items (`definition`, `theorem`, `example`, `formula`, `explanation`), each with a section name.
-3. **Summarize.** A second Gemini call shortens definitions, examples and explanations. Formulas and theorems are left untouched, and math inside sentences is preserved exactly.
-4. **Assemble.** Plain Python code (not an LLM) builds the LaTeX file from the items and the format settings.
-5. **Compile.** Tectonic compiles the `.tex` file into a PDF.
+1. **Extract.** PDF text is read with PyMuPDF. Pages that look math-heavy are sent individually to Docling for formula-aware extraction. DOCX and PPTX files are parsed with Docling. OCR can be enabled for PDF pages with no selectable text.
+2. **Classify.** Gemini returns structured items marked as `definition`, `theorem`, `example`, `formula`, or `explanation`, with a section title.
+3. **Filter and summarize.** The selected item types are retained. Gemini shortens prose according to the selected detail level while formulas and theorems are intended to remain unchanged.
+4. **Assemble and compile.** Python builds the LaTeX from the structured items and settings. Tectonic compiles it to PDF. The page may overflow to multiple pages depending on the amount of content and selected layout.
 
-## Design decisions
+The section reorder action changes the order in which sections flow through the document. It does not provide arbitrary drag-and-drop placement at exact page coordinates.
 
-- **The LLM extracts, code writes the LaTeX.** LLMs sometimes produce invalid syntax, so the model only returns structured data. A deterministic assembler generates the LaTeX, which keeps the output compilable.
-- **One owner for math delimiters.** `formula` items contain raw math, and the assembler adds the `$...$`. Prose items carry inline `$...$` from the model. Two components adding delimiters caused compile errors earlier.
-- **Escaping.** `escape_latex()` sanitizes plain text but skips math segments.
-- **Structured output.** Gemini responses are constrained by a Pydantic schema (`ExtractedItem`), so the rest of the pipeline works with typed objects.
+## Run locally
 
-## Status
-
-| Component | State |
-| --- | --- |
-| Document parsing (Docling, with OCR) | Working, but slow |
-| Fast parsing alternative (liteparse) | Being evaluated |
-| Classification (Gemini) | Working |
-| Summarization (Gemini) | Working |
-| LaTeX assembly and PDF compile | Working |
-| Format settings (font size, columns, orientation, margin) | Working |
-| Retry handling, quota handling and caching for LLM calls | Planned |
-| Content settings (choose which sections and items to include) | Planned |
-| Flask API for a single PDF | Local testing |
-| React upload, settings, and result screens | Local testing |
-| Async jobs and live stage progress | Planned |
-
-## Tech stack
-
-| Tool | Why it's used |
-| --- | --- |
-| Python | Pipeline language, and the ecosystem for document parsing and LLMs |
-| [Docling](https://github.com/docling-project/docling) | Layout-aware parsing of PDF, DOCX and PPTX, with OCR |
-| [liteparse](https://github.com/run-llama/liteparse) | Fast, rule-based parsing, evaluated as a quick mode |
-| [Gemini API](https://ai.google.dev/gemini-api/docs) | Classification and summarization, with structured JSON output |
-| Pydantic | Schemas for LLM output and format settings |
-| [Tectonic](https://tectonic-typesetting.github.io) | Self-contained LaTeX engine, easy to call from code |
-| Flask and React | Local API and web interface for testing the pipeline |
-
-## Getting started
-
-### Prerequisites
+### Requirements
 
 - Python 3.10 or newer
-- [Tectonic](https://tectonic-typesetting.github.io) installed and on your `PATH`
-- A [Gemini API key](https://ai.google.dev/gemini-api/docs/get-started) for command-line use. The web app asks for a key in the browser when you generate.
-- Optional: LibreOffice, if you use liteparse with PPTX or DOCX files
+- Node.js and npm
+- [Tectonic](https://tectonic-typesetting.github.io) available on `PATH`
+- A [Gemini API key](https://ai.google.dev/gemini-api/docs/get-started)
+- A working CUDA setup for the current Docling PDF converter, which explicitly selects CUDA
 
-### Install and run
+### Install dependencies
+
+From the repository root:
 
 ```bash
-git clone <your-repo-url>
-cd cheatsheet-maker
-
 python -m venv .venv
+```
+
+Activate the environment, then install Python dependencies:
+
+```bash
+# macOS / Linux
 source .venv/bin/activate
 pip install -r requirements.txt
-
-export GEMINI_API_KEY="your-key-here"
 ```
-
-Set the input file path in `main.py`, then run:
-
-```bash
-python main.py
-```
-
-The result is written to `output/cheatsheet.pdf`.
-
-### Run the local web app
-
-Start Flask from the repository root:
 
 ```powershell
-python -m backend.app
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
 
-In a second terminal, start the Vite frontend:
+Install the frontend dependencies:
 
 ```bash
 cd frontend
-npm install
+npm ci
+```
+
+### Start the web app
+
+In one terminal, from the repository root:
+
+```bash
+python -m backend.app
+```
+
+In another terminal:
+
+```bash
+cd frontend
 npm run dev
 ```
 
-Open the local URL printed by Vite. The web flow accepts one PDF up to 25 MB,
-supports layout settings and optional prompts, and returns a PDF preview plus
-PDF and LaTeX downloads. Paste a Gemini API key into the form; the browser sends
-it to Flask in the `X-Gemini-API-Key` request header with each generation
-request. The app does not deliberately store or log the key. Flask receives and uses it
-in memory, so only enter a key into a server you trust. For a public deployment,
-use HTTPS and explain this handling to users. Gemini usage and applicable
-quotas or charges belong to the key owner.
+Open the local address printed by Vite. Vite proxies `/api` requests to Flask on `127.0.0.1:5000`.
 
-Generation is synchronous; the loading screen shows elapsed time but does not
-receive live pipeline progress. Generated files are saved under `output/`.
+### Run the command-line pipeline
 
-## Project structure
+Set `GEMINI_API_KEY` in the environment, then run:
 
+```bash
+python main.py path/to/lecture.pdf
 ```
-.
-├── main.py                 # command-line pipeline entry point
-├── backend/
-│   ├── app.py              # Flask upload and download routes
-│   ├── pipeline.py         # parsing, Gemini, LaTeX generation
-│   ├── parsing/            # PDF extraction and Gemini prompts
-│   └── latex/              # format settings, assembly, Tectonic compile
-├── frontend/               # React/Vite local web interface
-├── requirements.txt        # Python dependencies
-└── output/                 # generated .tex and .pdf files
-```
+
+The CLI currently accepts one input file and writes `output/cheatsheet.pdf` and its `.tex` source.
+
+## Web flow and API
+
+The browser submits files as repeated `files` fields in a multipart request. Each file must be at most 25 MiB. The frontend keeps the combined files under 25 MiB to leave room for request fields; Flask limits the full request body to 26 MiB.
+
+Generation runs as an in-memory job:
+
+1. `POST /api/generate` validates the request, starts the job, and returns `202` with a `job_id`.
+2. `GET /api/jobs/<job_id>` reports the status, stage, and available page/document progress. On success it returns PDF and LaTeX URLs plus section titles and item counts.
+3. `POST /api/jobs/<job_id>/reorder` accepts `{"section_order": ["Section A", "Section B"]}`. The server validates the order and recompiles from the saved structured content.
+4. `GET /api/downloads/<filename>` serves the generated PDF or `.tex` file.
+
+The job store and its organized content live in Flask process memory. Completed job records are eligible for removal after one hour when the server next checks for expired jobs. Restarting Flask clears job state. Only one generation or reorder render can run at a time in this process. This setup is intended for local testing and a portfolio MVP, not multi-worker production hosting.
+
+## API key and data handling
+
+The web app sends the user-provided key in the `X-Gemini-API-Key` header for generation. Flask uses it in memory to create the Gemini client; the job record does not retain it. The frontend does not save it to browser storage. Uploaded files are parsed by Flask, and extracted text is sent to Gemini. Reordering sections does not require another Gemini call or the API key.
+
+Only enter a key into a server you trust. This local MVP has no user authentication or production deployment hardening. A public deployment would need HTTPS, clear data-handling guidance, and a deliberate job/storage design. Gemini quotas and charges apply to the key owner.
+
+## Current implementation status
+
+| Area | Current state |
+| --- | --- |
+| PDF parsing | PyMuPDF text extraction with per-page Docling conversion for math-heavy or scanned pages; slow and can exhaust CUDA memory |
+| DOCX/PPTX parsing | Docling converter is configured; representative-file reliability and speed still need evaluation |
+| OCR control | Frontend toggle is connected to PDF parsing |
+| Gemini classification and summarization | Implemented with structured responses; retries handle server overloads, but there is no result cache |
+| Content/layout settings | Frontend controls are connected to the Pydantic settings and LaTeX assembler |
+| Multiple documents | Upload and pipeline accept multiple supported files per generation |
+| Generation progress | Background thread job with polling and stage/page/document updates; no reliable ETA |
+| Section reordering | Recompiles the retained structured result without rerunning Gemini |
+| PDF/LaTeX result | PDF preview, PDF download, and `.tex` download are available |
+| Hosting | Local Flask/Vite development flow; jobs are in-memory and single-process |
 
 ## Known limitations
 
-- Formulas extracted from PDFs can be garbled, especially equations from slides. This is the main quality issue.
-- A full run takes minutes with Docling, mostly in parsing and OCR.
-- Free-tier Gemini quotas are easy to exhaust while testing, and there is no caching yet.
-- DOCX and PPTX inputs are not fully tested.
+- The PDF converter selects CUDA explicitly. A compatible CUDA environment is required; CPU fallback is not currently implemented.
+- Docling conversion runs page by page for math-heavy PDFs. In the local profile below, two larger math-heavy files failed with CUDA out-of-memory errors.
+- The first Docling conversion can include model downloads and initialization, making a first run much slower than a warm repeat.
+- The loading screen reports stages and elapsed time, not a predicted completion time. Gemini calls do not report fractional progress.
+- Reordering is available only while the in-memory job is retained. A Flask restart loses the organized content needed to reorder.
+- Generated files are written under `output/`; this MVP does not automatically clean old outputs.
+- DOCX/PPTX image and table extraction has not been comprehensively validated with representative files.
+- `liteparse` is present in the Python requirements but is not currently selected by the active parsing pipeline.
 
 ## PDF parsing profile
 
-Profiled on 2026-12-07 in the project's WSL environment (Python 3.12.3,
-Docling 2.127.0, PyMuPDF 1.28.2). Each PDF was passed to `parse_pdf(...,
-use_ocr=True)`. Timings cover parsing only; Gemini and LaTeX compilation are not
-included. The first PDF run populated the local Docling model cache, and its
-repeat run used that cache in the same process. The other PDFs were attempted
-after the model files had been cached. Python startup is excluded.
+Profiled on 2026-12-07 in the project's WSL environment (Python 3.12.3, Docling 2.127.0, PyMuPDF 1.28.2). Each input was passed to `parse_pdf(..., use_ocr=True)`. These are parsing-only timings; Gemini and LaTeX compilation are excluded. The first run populated the local Docling model cache. Python startup is excluded.
 
-| PDF | Pages | Pages routed to Docling by the math heuristic | First parse attempt | Repeat parse in same process |
+| PDF | Pages | Pages routed to Docling by the math heuristic | First parse attempt | Repeat in the same process |
 | --- | ---: | ---: | --- | --- |
-| `21 - Cost of Capital.pdf` | 33 | 1 | Completed in 725.222 s: PyMuPDF text extraction 0.425 s; Docling 724.594 s; other parser overhead 0.203 s. Output: 15,133 characters. This includes the initial model download and initialization. | Completed in 1.776 s: PyMuPDF 0.069 s; Docling 1.589 s; other overhead 0.119 s. Output: 15,133 characters. |
+| `21 - Cost of Capital.pdf` | 33 | 1 | Completed in 725.222 s: PyMuPDF text extraction 0.425 s; Docling 724.594 s; other parser overhead 0.203 s. Output: 15,133 characters. Includes model download and initialization. | Completed in 1.776 s: PyMuPDF 0.069 s; Docling 1.589 s; other overhead 0.119 s. Output: 15,133 characters. |
 | `ECO3121_2026_Lecture18_HuaipingYuan.pdf` | 35 | 21 | Failed with CUDA out of memory on the fifth page routed to Docling. | Not run; the first attempt failed. |
 | `Lecture17.pdf` | 42 | 33 | Failed with CUDA out of memory on the twelfth page routed to Docling. | Not run; the first attempt failed. |
 
-All three PDFs contained selectable text on every page, so the OCR branch was
-not exercised. Math-flagged pages are sent to the no-OCR Docling converter;
-other text pages are extracted directly with PyMuPDF.
+All three PDFs had selectable text on every page, so this profile did not exercise OCR. The successful sample shows fast ordinary text extraction and a 1.589-second warm Docling conversion for one math-heavy page. The failures mean these runs do not establish a successful full-document time for the two larger files. Results are specific to this machine and environment.
 
-The successful sample shows that ordinary PyMuPDF text extraction is quick and
-that a warm Docling conversion of one math-heavy page took about 1.6 seconds.
-However, parsing is currently done as a separate Docling conversion for each
-math-flagged page. The two longer samples ran out of CUDA memory partway
-through, so this profile does not establish a successful full-document time
-for them. It does show that the current page-by-page Docling approach can fail
-on larger math-heavy PDFs in this environment. These are local measurements,
-not general performance guarantees.
+## Project structure
+
+```text
+.
+├── backend/
+│   ├── app.py                 # Flask routes, job state, and downloads
+│   ├── pipeline.py            # parsing, Gemini, rendering, section ordering
+│   ├── parsing/               # PDF/Office parsing and Gemini prompts
+│   ├── latex/                 # format settings, assembly, and compilation
+│   └── requirements.txt       # backend Python dependencies
+├── frontend/
+│   ├── src/                   # React setup, progress, result, and reorder UI
+│   ├── package.json
+│   └── package-lock.json
+├── main.py                    # command-line entry point
+├── requirements.txt           # root Python dependency list
+└── output/                    # generated PDF and LaTeX files
+```
 
 ## Roadmap
 
-1. Retry logic for temporary Gemini errors, a clear failure for exhausted daily quotas, and caching of parsed and LLM results.
-2. Parser modes: a fast default and a high-quality option for difficult files.
-3. Content settings for choosing which sections and item types go on the sheet.
-4. FastAPI backend with an async job pattern and progress status.
-5. Async job progress and deployment hardening for the web app.
+1. Improve parser speed and CUDA memory reliability; evaluate a fast mode that is actually integrated into the pipeline.
+2. Validate DOCX/PPTX table and image handling with representative documents.
+3. Add durable job storage and deployment support if the app moves beyond local portfolio use.
+4. Consider caching parsed content and Gemini results to reduce repeat work and API usage.
 
 ## License
 
@@ -182,4 +191,4 @@ To be decided.
 
 ## Acknowledgements
 
-Built with [Docling](https://github.com/docling-project/docling), [liteparse](https://github.com/run-llama/liteparse), the [Gemini API](https://ai.google.dev/gemini-api/docs) and [Tectonic](https://tectonic-typesetting.github.io).
+Built with [Docling](https://github.com/docling-project/docling), the [Gemini API](https://ai.google.dev/gemini-api/docs), and [Tectonic](https://tectonic-typesetting.github.io).
