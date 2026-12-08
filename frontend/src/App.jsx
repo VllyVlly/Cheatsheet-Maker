@@ -24,6 +24,21 @@ async function readJson(response) {
   return response.json()
 }
 
+function apiError(response, data, fallback, context = 'generation') {
+  if (response.status === 409) {
+    return context === 'reorder'
+      ? 'The backend is busy with another generation or PDF update. Try again shortly.'
+      : 'The backend is already processing another generation. Wait for it to finish, then try again.'
+  }
+  if (response.status === 413) {
+    return 'The upload is too large. Keep each file under 25 MB and the combined files under 25 MB.'
+  }
+  if (response.status === 404 && context === 'reorder') {
+    return 'This generation has expired or the backend restarted. Generate the cheatsheet again to reorder it.'
+  }
+  return data.error || fallback
+}
+
 function App() {
   const [view, setView] = useState('setup')
   const [files, setFiles] = useState([])
@@ -36,6 +51,8 @@ function App() {
   const [result, setResult] = useState(null)
   const [progress, setProgress] = useState(null)
   const [startedAt, setStartedAt] = useState(null)
+  const [isReordering, setIsReordering] = useState(false)
+  const [reorderError, setReorderError] = useState('')
 
   async function handleGenerate(event) {
     event.preventDefault()
@@ -67,7 +84,7 @@ function App() {
       })
       const submitData = await readJson(submitResponse)
       if (!submitResponse.ok) {
-        throw new Error(submitData.error || 'Could not start generation.')
+        throw new Error(apiError(submitResponse, submitData, 'Could not start generation.'))
       }
       if (!submitData.job_id) throw new Error('The server did not return a generation job ID.')
 
@@ -92,7 +109,7 @@ function App() {
 
         const statusData = await readJson(statusResponse)
         if (!statusResponse.ok) {
-          throw new Error(statusData.error || 'Could not read generation status.')
+          throw new Error(apiError(statusResponse, statusData, 'Could not read generation status.'))
         }
         pollFailures = 0
         setProgress(statusData)
@@ -103,9 +120,12 @@ function App() {
         if (statusData.status === 'succeeded') {
           if (!statusData.pdf_url) throw new Error('The server did not return a PDF link.')
           setResult({
+            jobId: submitData.job_id,
             pdfUrl: statusData.pdf_url,
             texUrl: statusData.tex_url,
             fileNames: files.map((file) => file.name),
+            sections: statusData.sections || [],
+            sectionOrder: statusData.section_order || [],
           })
           setView('result')
           return
@@ -119,10 +139,43 @@ function App() {
     }
   }
 
+  async function handleReorder(sectionOrder) {
+    if (!result) return
+
+    setIsReordering(true)
+    setReorderError('')
+    try {
+      const response = await fetch(`/api/jobs/${result.jobId}/reorder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ section_order: sectionOrder }),
+      })
+      const data = await readJson(response)
+      if (!response.ok) {
+        throw new Error(apiError(response, data, 'Could not update section order.', 'reorder'))
+      }
+
+      setResult((current) => ({
+        ...current,
+        pdfUrl: data.pdf_url,
+        texUrl: data.tex_url,
+        sections: data.sections,
+        sectionOrder: data.section_order,
+      }))
+    } catch (requestError) {
+      setReorderError(requestError.message === 'Failed to fetch'
+        ? 'Could not reach Flask. Start the backend, then try again.'
+        : requestError.message)
+    } finally {
+      setIsReordering(false)
+    }
+  }
+
   function returnToSetup() {
     setResult(null)
     setProgress(null)
     setError('')
+    setReorderError('')
     setView('setup')
   }
 
@@ -159,7 +212,14 @@ function App() {
           <LoadingScreen files={files} progress={progress} startedAt={startedAt} />
         )}
         {view === 'result' && result && (
-          <ResultScreen result={result} onBack={returnToSetup} />
+          <ResultScreen
+            result={result}
+            onBack={returnToSetup}
+            onReorder={handleReorder}
+            onClearReorderError={() => setReorderError('')}
+            isReordering={isReordering}
+            reorderError={reorderError}
+          />
         )}
       </div>
 

@@ -11,7 +11,7 @@ from flask_cors import CORS
 from pydantic import ValidationError
 
 from backend.latex.settings import FormatSettings
-from backend.pipeline import generate_cheatsheet
+from backend.pipeline import generate_cheatsheet, reorder_sections, render_cheatsheet
 
 
 app = Flask(__name__)
@@ -33,6 +33,13 @@ def _update_job(job_id, **updates):
         if job is not None:
             job.update(updates)
             job["updated_at"] = time()
+
+
+def _section_summary(sections, section_order):
+    return [
+        {"title": title, "item_count": len(sections[title])}
+        for title in section_order
+    ]
 
 
 def _run_generation(
@@ -60,7 +67,7 @@ def _run_generation(
         from google import genai
 
         with genai.Client(api_key=api_key) as client:
-            generate_cheatsheet(
+            generated = generate_cheatsheet(
                 client,
                 documents,
                 settings=settings,
@@ -74,7 +81,10 @@ def _run_generation(
 
         _update_job(job_id, status="succeeded", stage="complete",
                     detail="Your cheatsheet is ready", current=None, total=None,
-                    unit=None, output_name=output_name)
+                    unit=None, output_name=output_name,
+                    sections=generated.sections,
+                    settings=settings,
+                    section_order=list(generated.sections))
     except Exception as error:
         safe_error = str(error).replace(api_key, "[redacted]")
         app.logger.error("Cheatsheet generation failed: %s", safe_error)
@@ -252,8 +262,75 @@ def get_job(job_id):
             output_name = job["output_name"]
             response["pdf_url"] = url_for("download", filename=f"{output_name}.pdf")
             response["tex_url"] = url_for("download", filename=f"{output_name}.tex")
+            response["section_order"] = job["section_order"]
+            response["sections"] = _section_summary(
+                job["sections"], job["section_order"]
+            )
 
     return jsonify(response)
+
+
+@app.post("/api/jobs/<job_id>/reorder")
+def reorder_job(job_id):
+    global _active_job_id
+
+    if not re.fullmatch(r"[0-9a-f]{32}", job_id):
+        return jsonify({"error": "Job not found."}), 404
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object with section_order."}), 400
+
+    _remove_expired_jobs()
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if job is None:
+            return jsonify({"error": "Job not found or expired."}), 404
+        if job.get("status") != "succeeded":
+            return jsonify({"error": "Wait for generation to finish before reordering sections."}), 409
+        if _active_job_id is not None:
+            return jsonify({"error": "Another generation or render is in progress. Try again when it finishes."}), 409
+
+        try:
+            ordered_sections = reorder_sections(
+                job["sections"], data.get("section_order")
+            )
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
+
+        settings = job["settings"]
+        output_directory = Path(app.config["OUTPUT_DIRECTORY"])
+        output_name = uuid4().hex
+        _active_job_id = job_id
+
+    try:
+        render_cheatsheet(
+            ordered_sections,
+            settings=settings,
+            output_name=output_name,
+            output_dir=str(output_directory),
+        )
+    except Exception as error:
+        app.logger.error("Section reorder render failed: %s", error)
+        return jsonify({"error": "Could not rebuild the PDF. Check the Flask logs for details."}), 500
+    else:
+        section_order = list(ordered_sections)
+        _update_job(
+            job_id,
+            output_name=output_name,
+            section_order=section_order,
+        )
+    finally:
+        with _jobs_lock:
+            if _active_job_id == job_id:
+                _active_job_id = None
+
+    return jsonify({
+        "pdf_url": url_for("download", filename=f"{output_name}.pdf"),
+        "tex_url": url_for("download", filename=f"{output_name}.tex"),
+        "section_order": section_order,
+        "sections": _section_summary(ordered_sections, section_order),
+    })
 
 
 @app.get("/api/downloads/<filename>")

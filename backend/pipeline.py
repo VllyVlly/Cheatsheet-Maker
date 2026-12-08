@@ -1,9 +1,17 @@
+from dataclasses import dataclass
+from pathlib import Path
+
 from backend.latex.assembler import assemble_latex, compile_latex
 from backend.latex.settings import FormatSettings
 from backend.parsing.classifier import classify_gemini
 from backend.parsing.parser import organize_parsed, parse_pdf, parse_other
 from backend.parsing.summarizer import summarizer_gemini
-from pathlib import Path
+
+@dataclass
+class GeneratedCheatsheet:
+    pdf_path: str
+    sections: dict
+
 
 def generate_cheatsheet(
     client,
@@ -70,11 +78,38 @@ def generate_cheatsheet(
         progress_callback({"stage": "assembling", "detail": "Preparing the cheatsheet layout"})
 
     organized = organize_parsed(summarized)
-    latex = assemble_latex(organized, settings)
 
     if progress_callback:
         progress_callback({"stage": "compiling", "detail": "Compiling the PDF"})
 
+    pdf_path = render_cheatsheet(
+        organized,
+        settings=settings,
+        output_name=output_name,
+        output_dir=output_dir,
+    )
+    return GeneratedCheatsheet(pdf_path=pdf_path, sections=organized)
+
+
+def reorder_sections(sections, section_order):
+    if not isinstance(section_order, list) or not all(
+        isinstance(title, str) for title in section_order
+    ):
+        raise ValueError("Section order must be a list of section titles.")
+
+    if len(section_order) != len(sections) or set(section_order) != set(sections):
+        raise ValueError("Section order must contain every section exactly once.")
+
+    return {title: sections[title] for title in section_order}
+
+
+def render_cheatsheet(
+    sections,
+    settings,
+    output_name="cheatsheet",
+    output_dir="output",
+):
+    latex = assemble_latex(sections, settings)
     pdf_path = compile_latex(
         latex, output_dir=output_dir, filename=output_name
     )
