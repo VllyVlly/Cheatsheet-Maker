@@ -2,8 +2,6 @@
 
 Cheatsheet Maker turns lecture PDFs, Word documents, and PowerPoint files into a compact LaTeX-generated study sheet. It uses Docling and PyMuPDF to extract text, Gemini to classify and summarize it, and Tectonic to compile the final PDF.
 
-> **Status: portfolio MVP in progress.** The local Flask and React app supports multiple documents, generation progress, format and content settings, section reordering, a PDF preview, and PDF/LaTeX downloads. Parsing speed and reliability remain active limitations.
-
 ## Features
 
 - Upload one or more PDF, DOCX, or PPTX files.
